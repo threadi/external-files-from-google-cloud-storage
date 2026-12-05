@@ -102,7 +102,7 @@ class ConnectionTest extends externalFilesFromGoogleCloudStorageTests {
 		$steps = $this->run_test();
 
 		$this->assertFalse( $steps[2]['success'] );
-		$this->assertStringContainsString( 'Save files privately', $steps[2]['message'] );
+		$this->assertStringContainsString( 'Prevent direct access at the source', $steps[2]['message'] );
 		$this->assertTrue( $steps[3]['success'] );
 	}
 

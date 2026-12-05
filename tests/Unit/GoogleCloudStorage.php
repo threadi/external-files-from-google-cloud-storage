@@ -167,10 +167,12 @@ class GoogleCloudStorage extends externalFilesFromGoogleCloudStorageTests {
 		$this->assertEquals( self::$authentication_json, $google_cloud_storage->get_fields()['authentication_json']['value'] );
 
 		// test 3: global mode, if the setting is registered.
+		// The setting uses the read callback of the plugin as filter "option_<name>", so we use the same callback.
 		$this->reset_google_cloud_storage();
-		add_filter( 'option_eml_google_cloud_storage_json', array( $google_cloud_storage, 'decrypt_value' ) );
+		$read_callback = $this->call_method( $google_cloud_storage, 'get_crypt_callback', array( 'read', 'option:eml_google_cloud_storage_json' ) );
+		add_filter( 'option_eml_google_cloud_storage_json', $read_callback );
 		$this->assertEquals( self::$authentication_json, $google_cloud_storage->get_fields()['authentication_json']['value'] );
-		remove_filter( 'option_eml_google_cloud_storage_json', array( $google_cloud_storage, 'decrypt_value' ) );
+		remove_filter( 'option_eml_google_cloud_storage_json', $read_callback );
 
 		// test 4: user mode.
 		$this->reset_google_cloud_storage();
