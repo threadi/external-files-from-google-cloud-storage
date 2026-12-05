@@ -150,7 +150,6 @@ class Constants extends externalFilesFromGoogleCloudStorageTests {
 		$gcs = GoogleCloudStorage::get_instance();
 		$this->assertEquals( array( 'images', 'downloads' ), array_keys( $gcs->get_connections() ) );
 		$get_json = new \ReflectionMethod( $gcs, 'get_authentication_json' );
-		$get_json->setAccessible( true );
 
 		// the chosen connection is used.
 		$gcs->set_fields(
