@@ -28,9 +28,10 @@ use ExternalFilesInMediaLibrary\Plugin\Log;
 use ExternalFilesInMediaLibrary\Plugin\Settings;
 use ExternalFilesInMediaLibrary\Services\Service;
 use ExternalFilesInMediaLibrary\Services\Service_Base;
+use Google\Cloud\Core\Exception\ServiceException;
 use Google\Cloud\Storage\Bucket;
 use Google\Cloud\Storage\StorageClient;
-use GuzzleHttp\Exception\ConnectException;
+use Psr\Http\Client\NetworkExceptionInterface;
 use WP_Error;
 use WP_User;
 
@@ -1387,8 +1388,11 @@ class GoogleCloudStorage extends Service_Base implements Service {
 			return null;
 		}
 
-		// bail if Google Cloud Storage could not be reached or has a problem.
-		if ( $error instanceof Exception && ( $error instanceof ConnectException || $error->getPrevious() instanceof ConnectException || $error->getCode() >= 500 ) ) {
+		// get the original error: the library of Google does not return it as previous exception.
+		$reason = $error instanceof ServiceException ? $error->getServiceException() : $error;
+
+		// bail if Google Cloud Storage could not be reached, does not answer or has a problem.
+		if ( $error instanceof Exception && ( $reason instanceof NetworkExceptionInterface || $error->getCode() >= 500 ) ) {
 			throw $this->get_connection_test_exception( $error, __( 'Google Cloud Storage could not be reached.', 'external-files-from-google-cloud-storage' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
 

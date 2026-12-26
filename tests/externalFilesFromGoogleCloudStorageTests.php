@@ -242,6 +242,11 @@ abstract class externalFilesFromGoogleCloudStorageTests extends WP_UnitTestCase 
 				unset( self::$google_responses[ $index ] );
 			}
 
+			// the status 0 means: Google Cloud accepts the connection, but does not answer.
+			if ( 0 === $response['status'] ) {
+				throw new \GuzzleHttp\Exception\NetworkTimeoutException( 'Operation timed out', $request );
+			}
+
 			// get the response.
 			$result = new Response( $response['status'], $response['headers'], $response['body'] );
 

@@ -170,6 +170,12 @@ class ConnectionTest extends externalFilesFromGoogleCloudStorageTests {
 		$this->assertTrue( $steps['connect']['success'] );
 		$this->assertFalse( $steps['login']['success'] );
 		$this->assertStringContainsString( 'JSON', $steps['login']['hint'] );
+
+		// Google Cloud Storage does not answer.
+		$this->add_google_response( 'GET', '/o', 0 );
+		$steps = $this->run_test();
+		$this->assertFalse( $steps['connect']['success'] );
+		$this->assertStringContainsString( 'could not be reached', $steps['connect']['message'] );
 	}
 
 	/**
