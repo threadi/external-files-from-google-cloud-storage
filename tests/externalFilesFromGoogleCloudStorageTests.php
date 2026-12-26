@@ -84,6 +84,24 @@ abstract class externalFilesFromGoogleCloudStorageTests extends WP_UnitTestCase 
 	 * @return void
 	 */
 	public static function set_up_before_class(): void {
+		// install the plugins one time before the parent saves the options of the site: since WordPress 7.2 the test
+		// library restores the options to this state after each test class, so options added later would be deleted.
+		if ( ! did_action( 'efmlgcs_test_installation_loaded' ) ) {
+			// enable the debug mode ("efml_debug" since version 6.1.0 of the main plugin, "eml_log_mode" before).
+			update_option( 'efml_debug', 1 );
+			update_option( 'efml_debug_auto_off', 0 );
+			update_option( 'eml_log_mode', 2 );
+
+			// initialize the main plugin.
+			\ExternalFilesInMediaLibrary\Plugin\Install::get_instance()->activation();
+
+			// initialize this plugin (adds the capability for Google Cloud Storage).
+			\ExternalFilesFromGoogleCloudStorage\Plugin\Init::get_instance()->activation();
+
+			// mark as installed.
+			do_action( 'efmlgcs_test_installation_loaded' );
+		}
+
 		parent::set_up_before_class();
 
 		// create the authentication JSON of a service account with its own private key.
@@ -112,17 +130,6 @@ abstract class externalFilesFromGoogleCloudStorageTests extends WP_UnitTestCase 
 		if ( ! did_action( 'efmlgcs_test_preparation_loaded' ) ) {
 			// enable error reporting.
 			error_reporting( E_ALL );
-
-			// enable the debug mode ("efml_debug" since version 6.1.0 of the main plugin, "eml_log_mode" before).
-			update_option( 'efml_debug', 1 );
-			update_option( 'efml_debug_auto_off', 0 );
-			update_option( 'eml_log_mode', 2 );
-
-			// initialize the main plugin.
-			\ExternalFilesInMediaLibrary\Plugin\Install::get_instance()->activation();
-
-			// initialize this plugin (adds the capability for Google Cloud Storage).
-			\ExternalFilesFromGoogleCloudStorage\Plugin\Init::get_instance()->activation();
 
 			// start with an empty log, as its table is kept between test runs.
 			\ExternalFilesInMediaLibrary\Plugin\Log::get_instance()->truncate_log();

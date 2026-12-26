@@ -30,6 +30,7 @@ use ExternalFilesInMediaLibrary\Services\Service;
 use ExternalFilesInMediaLibrary\Services\Service_Base;
 use Google\Cloud\Storage\Bucket;
 use Google\Cloud\Storage\StorageClient;
+use GuzzleHttp\Exception\ConnectException;
 use WP_Error;
 use WP_User;
 
@@ -43,6 +44,20 @@ class GoogleCloudStorage extends Service_Base implements Service {
 	 * @var array<string,callable>
 	 */
 	private array $crypt_callbacks = array();
+
+	/**
+	 * The sizes of the first files in the bucket during the connection test, with their names as key.
+	 *
+	 * @var array<string,int>|null
+	 */
+	private ?array $connection_test_files = null;
+
+	/**
+	 * The error during listing the bucket for the connection test.
+	 *
+	 * @var Exception|null
+	 */
+	private ?Exception $connection_test_error = null;
 
 	/**
 	 * Return whether the user settings of this service are encrypted with a context.
@@ -1314,11 +1329,92 @@ class GoogleCloudStorage extends Service_Base implements Service {
 		$permission = $this->get_missing_permission( $e->getMessage() );
 		if ( '' !== $permission ) {
 			/* translators: %1$s will be replaced by the name of a permission, e.g. "storage.objects.list". */
-			$message .= ' ' . sprintf( __( 'The service account is missing the permission %1$s. Check its role for the bucket, see "Where do I find these details?" in the form.', 'external-files-from-google-cloud-storage' ), $permission );
+			$message .= ' ' . sprintf( __( 'The service account is missing the permission %1$s.', 'external-files-from-google-cloud-storage' ), $permission );
 		}
 
 		// return the exception with the short message.
-		return new Exception( $message . ' ' . __( 'Check the log for details.', 'external-files-from-google-cloud-storage' ) );
+		return new Exception( $message, 0, $e );
+	}
+
+	/**
+	 * Request the first files of the bucket and return the error, if this failed.
+	 *
+	 * This request shows also, whether Google Cloud Storage is reachable and accepts the service account.
+	 *
+	 * @return Exception|null
+	 * @throws Exception If the bucket could not be loaded.
+	 */
+	private function load_connection_test_files(): ?Exception {
+		// use the result of the steps before.
+		if ( is_array( $this->connection_test_files ) ) {
+			return $this->connection_test_error;
+		}
+
+		// get the bucket.
+		$bucket = $this->get_connection_test_bucket();
+
+		// list the first files with their size.
+		$this->connection_test_files = array();
+		$this->connection_test_error = null;
+		try {
+			foreach ( $bucket->objects( array( 'resultLimit' => 100 ) ) as $object ) {
+				$this->connection_test_files[ $object->name() ] = absint( $object->info()['size'] ?? 0 );
+			}
+		} catch ( Exception $e ) {
+			$this->connection_test_error = $e;
+		}
+		return $this->connection_test_error;
+	}
+
+	/**
+	 * Check whether Google Cloud Storage is reachable.
+	 *
+	 * Requires "External Files in Media Library" 6.3.0 or newer.
+	 *
+	 * @since 2.2.0 Available since 2.2.0.
+	 *
+	 * @return string|null
+	 * @throws Exception If the step failed.
+	 */
+	protected function test_connection_connect(): ?string {
+		// forget the result of the last test.
+		$this->connection_test_files = null;
+
+		// get the result of the request. If the settings are not complete, the next step reports it.
+		try {
+			$error = $this->load_connection_test_files();
+		} catch ( Exception $e ) {
+			return null;
+		}
+
+		// bail if Google Cloud Storage could not be reached or has a problem.
+		if ( $error instanceof Exception && ( $error instanceof ConnectException || $error->getPrevious() instanceof ConnectException || $error->getCode() >= 500 ) ) {
+			throw $this->get_connection_test_exception( $error, __( 'Google Cloud Storage could not be reached.', 'external-files-from-google-cloud-storage' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+
+		// return the message.
+		return __( 'Google Cloud Storage is reachable.', 'external-files-from-google-cloud-storage' );
+	}
+
+	/**
+	 * Check whether Google accepts the service account.
+	 *
+	 * Requires "External Files in Media Library" 6.3.0 or newer.
+	 *
+	 * @since 2.2.0 Available since 2.2.0.
+	 *
+	 * @return string|null
+	 * @throws Exception If the step failed.
+	 */
+	protected function test_connection_login(): ?string {
+		// bail if the service account is not valid (anymore). A wrong key could not even be used to sign the request.
+		$error = $this->load_connection_test_files();
+		if ( $error instanceof Exception && ( 401 === $error->getCode() || $error instanceof \DomainException || $error->getPrevious() instanceof \DomainException || str_contains( $error->getMessage(), 'invalid_grant' ) || str_contains( $error->getMessage(), 'invalid_client' ) ) ) {
+			throw $this->get_connection_test_exception( $error, __( 'Google does not accept the service account.', 'external-files-from-google-cloud-storage' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+
+		// return the message.
+		return __( 'The access data are valid.', 'external-files-from-google-cloud-storage' );
 	}
 
 	/**
@@ -1330,16 +1426,15 @@ class GoogleCloudStorage extends Service_Base implements Service {
 	 * @throws Exception If the step failed.
 	 */
 	protected function test_connection_list(): string {
-		// get the bucket.
-		$bucket = $this->get_connection_test_bucket();
+		// forget the result of the last test, as versions of the main plugin before 6.3.0 start with this step.
+		if ( ! method_exists( parent::class, 'test_connection_connect' ) ) {
+			$this->connection_test_files = null;
+		}
 
-		// list the first file.
-		try {
-			foreach ( $bucket->objects( array( 'maxResults' => 1 ) ) as $object ) {
-				break;
-			}
-		} catch ( Exception $e ) {
-			throw $this->get_connection_test_exception( $e, __( 'The bucket could not be listed.', 'external-files-from-google-cloud-storage' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		// bail if the bucket could not be listed.
+		$error = $this->load_connection_test_files();
+		if ( $error instanceof Exception ) {
+			throw $this->get_connection_test_exception( $error, __( 'The bucket could not be listed.', 'external-files-from-google-cloud-storage' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		}
 
 		// return the message.
@@ -1378,6 +1473,78 @@ class GoogleCloudStorage extends Service_Base implements Service {
 
 		// return the public URL of the file.
 		return $this->get_public_url_for_file( $bucket->name(), $object->name() );
+	}
+
+	/**
+	 * Download the test file from the bucket.
+	 *
+	 * Requires "External Files in Media Library" 6.3.0 or newer.
+	 *
+	 * @since 2.2.0 Available since 2.2.0.
+	 *
+	 * @param string $url       The URL of the uploaded file.
+	 * @param string $file_name The name of the test file.
+	 *
+	 * @return string|null
+	 * @throws Exception If the step failed.
+	 */
+	protected function test_connection_download( string $url, string $file_name ): ?string {
+		return $this->get_connection_test_content( $file_name );
+	}
+
+	/**
+	 * Download a small existing file from the bucket.
+	 *
+	 * Requires "External Files in Media Library" 6.3.0 or newer.
+	 *
+	 * @since 2.2.0 Available since 2.2.0.
+	 *
+	 * @return string|null
+	 * @throws Exception If the step failed.
+	 */
+	protected function test_connection_read(): ?string {
+		$file_name = $this->get_connection_test_existing_file( (array) $this->connection_test_files );
+		if ( ! is_null( $file_name ) ) {
+			$this->get_connection_test_content( $file_name );
+		}
+		return $file_name;
+	}
+
+	/**
+	 * Return the content of a file for the connection test.
+	 *
+	 * @param string $file_name The name of the file.
+	 *
+	 * @return string
+	 * @throws Exception If the file could not be downloaded.
+	 */
+	private function get_connection_test_content( string $file_name ): string {
+		try {
+			return $this->get_connection_test_bucket()->object( $file_name )->downloadAsString();
+		} catch ( Exception $e ) {
+			/* translators: %1$s will be replaced by a file name. */
+			throw $this->get_connection_test_exception( $e, sprintf( __( 'The file %1$s could not be downloaded.', 'external-files-from-google-cloud-storage' ), $file_name ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+	}
+
+	/**
+	 * Return what the user could do to solve a problem, which the connection test has found.
+	 *
+	 * Requires "External Files in Media Library" 6.3.0 or newer.
+	 *
+	 * @since 2.2.0 Available since 2.2.0.
+	 *
+	 * @param string $name The problem.
+	 *
+	 * @return string
+	 */
+	protected function get_connection_test_hint( string $name ): string {
+		return match ( $name ) {
+			'connect' => __( 'Try it again later. If it still does not work, ask your hosting provider whether your website is allowed to connect to Google.', 'external-files-from-google-cloud-storage' ),
+			'login', 'access' => __( 'Check the JSON of the service account and the name of the bucket, see "Where do I find these details?" in the form.', 'external-files-from-google-cloud-storage' ),
+			'list', 'upload', 'download', 'delete' => __( 'Check the name of the bucket and the role of the service account for it, see "Where do I find these details?" in the form.', 'external-files-from-google-cloud-storage' ),
+			default => parent::get_connection_test_hint( $name ),
+		};
 	}
 
 	/**
