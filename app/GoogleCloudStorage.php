@@ -1370,7 +1370,7 @@ class GoogleCloudStorage extends Service_Base implements Service {
 	/**
 	 * Check whether Google Cloud Storage is reachable.
 	 *
-	 * Requires "External Files in Media Library" 6.3.0 or newer.
+	 * Requires "External Files in Media Library" 7.0.0 or newer.
 	 *
 	 * @since 2.2.0 Available since 2.2.0.
 	 *
@@ -1403,7 +1403,7 @@ class GoogleCloudStorage extends Service_Base implements Service {
 	/**
 	 * Check whether Google accepts the service account.
 	 *
-	 * Requires "External Files in Media Library" 6.3.0 or newer.
+	 * Requires "External Files in Media Library" 7.0.0 or newer.
 	 *
 	 * @since 2.2.0 Available since 2.2.0.
 	 *
@@ -1430,7 +1430,7 @@ class GoogleCloudStorage extends Service_Base implements Service {
 	 * @throws Exception If the step failed.
 	 */
 	protected function test_connection_list(): string {
-		// forget the result of the last test, as versions of the main plugin before 6.3.0 start with this step.
+		// forget the result of the last test, as versions of the main plugin before 7.0.0 start with this step.
 		if ( ! method_exists( parent::class, 'test_connection_connect' ) ) {
 			$this->connection_test_files = null;
 		}
@@ -1482,7 +1482,7 @@ class GoogleCloudStorage extends Service_Base implements Service {
 	/**
 	 * Download the test file from the bucket.
 	 *
-	 * Requires "External Files in Media Library" 6.3.0 or newer.
+	 * Requires "External Files in Media Library" 7.0.0 or newer.
 	 *
 	 * @since 2.2.0 Available since 2.2.0.
 	 *
@@ -1499,7 +1499,7 @@ class GoogleCloudStorage extends Service_Base implements Service {
 	/**
 	 * Download a small existing file from the bucket.
 	 *
-	 * Requires "External Files in Media Library" 6.3.0 or newer.
+	 * Requires "External Files in Media Library" 7.0.0 or newer.
 	 *
 	 * @since 2.2.0 Available since 2.2.0.
 	 *
@@ -1534,7 +1534,7 @@ class GoogleCloudStorage extends Service_Base implements Service {
 	/**
 	 * Return what the user could do to solve a problem, which the connection test has found.
 	 *
-	 * Requires "External Files in Media Library" 6.3.0 or newer.
+	 * Requires "External Files in Media Library" 7.0.0 or newer.
 	 *
 	 * @since 2.2.0 Available since 2.2.0.
 	 *
